@@ -1,0 +1,59 @@
+name: Daily Wave Screener v2 (21:30 TST)
+
+on:
+  schedule:
+    # UTC 13:30 = 台灣時間 21:30（週一至週五）
+    - cron: '30 13 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 'Target date YYYY-MM-DD (optional)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wave-screener-commit
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Taipei
+
+jobs:
+  scan-v2:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run Wave Screener v2
+        run: |
+          if [ -n "${{ inputs.date }}" ]; then
+            python run_and_publish.py --version v2 --date "${{ inputs.date }}"
+          else
+            python run_and_publish.py --version v2
+          fi
+
+      - name: Commit and push results
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add v2/data docs
+          if git diff --cached --quiet; then
+            echo "No changes to commit (market closed or identical output)."
+          else
+            git commit -m "chore(v2): update wave screener report ($(date +%Y-%m-%d))"
+            git pull --rebase origin main
+            git push
+          fi
